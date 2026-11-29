@@ -84,7 +84,62 @@ public sealed class UrlLifecycleTests
         var openApiResponse = await client.GetAsync("/openapi/v1.json");
         Assert.Equal(HttpStatusCode.OK, openApiResponse.StatusCode);
 
+        var openApiJson = await openApiResponse.Content.ReadAsStringAsync();
+        using var doc = System.Text.Json.JsonDocument.Parse(openApiJson);
+        var shortenRequestSchema = doc.RootElement
+            .GetProperty("components")
+            .GetProperty("schemas")
+            .GetProperty("ShortenUrlRequest");
+
+        var requiredFields = shortenRequestSchema
+            .GetProperty("required")
+            .EnumerateArray()
+            .Select(e => e.GetString()!)
+            .ToArray();
+
+        Assert.Equal(["originalUrl"], requiredFields);
+
         var swaggerUiResponse = await client.GetAsync("/swagger/index.html");
         Assert.Equal(HttpStatusCode.OK, swaggerUiResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_OptionalExpirationAndMaxClicksCombinations_FallbackToDefaults()
+    {
+        await using var factory = new UrlShortenerApiFactory();
+        using var client = factory.CreateNoRedirectClient();
+
+        // Neither expiresIn nor maxClicks provided
+        using var minimalPayload = new StringContent(
+            """{"originalUrl":"https://example.com/opt-none"}""",
+            System.Text.Encoding.UTF8,
+            "application/json");
+        var noneResp = await client.PostAsync("/api/urls", minimalPayload);
+        Assert.Equal(HttpStatusCode.Created, noneResp.StatusCode);
+        var noneBody = await noneResp.Content.ReadFromJsonAsync<ShortenUrlResponse>();
+        Assert.Null(noneBody!.ExpiresAtUtc);
+        Assert.Null(noneBody.MaxClicks);
+
+        // Only expiresIn provided (falls back to default unit: Minutes, maxClicks: null)
+        using var expiresOnlyPayload = new StringContent(
+            """{"originalUrl":"https://example.com/opt-expires","expiresIn":15}""",
+            System.Text.Encoding.UTF8,
+            "application/json");
+        var expiresResp = await client.PostAsync("/api/urls", expiresOnlyPayload);
+        Assert.Equal(HttpStatusCode.Created, expiresResp.StatusCode);
+        var expiresBody = await expiresResp.Content.ReadFromJsonAsync<ShortenUrlResponse>();
+        Assert.Equal(factory.TimeProvider.GetUtcNow().AddMinutes(15), expiresBody!.ExpiresAtUtc);
+        Assert.Null(expiresBody.MaxClicks);
+
+        // Only maxClicks provided (expiresAtUtc: null)
+        using var clicksOnlyPayload = new StringContent(
+            """{"originalUrl":"https://example.com/opt-clicks","maxClicks":4}""",
+            System.Text.Encoding.UTF8,
+            "application/json");
+        var clicksResp = await client.PostAsync("/api/urls", clicksOnlyPayload);
+        Assert.Equal(HttpStatusCode.Created, clicksResp.StatusCode);
+        var clicksBody = await clicksResp.Content.ReadFromJsonAsync<ShortenUrlResponse>();
+        Assert.Null(clicksBody!.ExpiresAtUtc);
+        Assert.Equal(4, clicksBody.MaxClicks);
     }
 }

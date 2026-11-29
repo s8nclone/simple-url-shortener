@@ -77,6 +77,7 @@ All settings can be configured via `src/UrlShortener.Api/appsettings.json` or en
 | `UrlShortener__CodeLength` | `7` | Generated Base62 code length |
 | `UrlShortener__MaxCollisionRetries` | `5` | Collision retry attempts |
 | `UrlShortener__MaxExpirationDays` | `365` | Maximum allowed time-based expiry |
+| `UrlShortener__DefaultExpirationUnit` | `Minutes` | Default unit when `expiresIn` is set without `expiresInUnit` |
 | `RateLimiting__Shorten__PermitLimit` | `20` | Max `POST /api/urls` requests per IP per window |
 | `RateLimiting__Redirect__PermitLimit` | `120` | Max `GET` requests per IP per window |
 | `Cleanup__Enabled` | `true` | Enable expired-link cleanup background worker |

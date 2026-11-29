@@ -109,13 +109,21 @@ public sealed class UrlValidatorTests
     }
 
     [Fact]
-    public void Validate_RejectsUnpairedExpirationFields()
+    public void Validate_DefaultsExpirationUnit_WhenExpiresInProvidedWithoutUnit()
     {
-        var missingUnit = _validator.Validate(new ShortenUrlRequest("https://example.com", ExpiresIn: 10));
-        var missingValue = _validator.Validate(new ShortenUrlRequest("https://example.com", ExpiresInUnit: ExpirationUnit.Minutes));
+        var result = _validator.Validate(new ShortenUrlRequest("https://example.com", ExpiresIn: 10));
 
-        Assert.False(missingUnit.IsValid);
-        Assert.False(missingValue.IsValid);
+        Assert.True(result.IsValid);
+        Assert.Equal(TimeSpan.FromMinutes(10), result.Value!.ExpirationDuration);
+    }
+
+    [Fact]
+    public void Validate_TreatsMissingExpiresInAsNoTimeExpiration_EvenWhenUnitIsProvided()
+    {
+        var result = _validator.Validate(new ShortenUrlRequest("https://example.com", ExpiresInUnit: ExpirationUnit.Hours));
+
+        Assert.True(result.IsValid);
+        Assert.Null(result.Value!.ExpirationDuration);
     }
 
     [Theory]

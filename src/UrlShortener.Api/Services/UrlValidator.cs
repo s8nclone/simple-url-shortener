@@ -127,17 +127,8 @@ public sealed partial class UrlValidator(IOptions<UrlShortenerOptions> options) 
         UrlShortenerOptions opts,
         Dictionary<string, List<string>> errors)
     {
-        if (!expiresIn.HasValue && !expiresInUnit.HasValue)
+        if (!expiresIn.HasValue)
         {
-            return null;
-        }
-
-        if (!expiresIn.HasValue || !expiresInUnit.HasValue)
-        {
-            AddError(
-                errors,
-                nameof(ShortenUrlRequest.ExpiresIn),
-                "Both ExpiresIn and ExpiresInUnit must be provided together.");
             return null;
         }
 
@@ -147,14 +138,15 @@ public sealed partial class UrlValidator(IOptions<UrlShortenerOptions> options) 
             return null;
         }
 
-        if (!Enum.IsDefined(expiresInUnit.Value))
+        var unit = expiresInUnit ?? opts.DefaultExpirationUnit;
+        if (!Enum.IsDefined(unit))
         {
             AddError(errors, nameof(ShortenUrlRequest.ExpiresInUnit), "ExpiresInUnit must be Minutes, Hours, or Days.");
             return null;
         }
 
         var maxDuration = TimeSpan.FromDays(opts.MaxExpirationDays);
-        double totalMinutes = expiresInUnit.Value switch
+        double totalMinutes = unit switch
         {
             ExpirationUnit.Minutes => expiresIn.Value,
             ExpirationUnit.Hours => expiresIn.Value * 60d,

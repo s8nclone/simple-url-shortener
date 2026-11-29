@@ -1,6 +1,8 @@
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+using UrlShortener.Api.Contracts;
 using UrlShortener.Api.Data;
 using UrlShortener.Api.Endpoints;
 using UrlShortener.Api.Infrastructure;
@@ -49,7 +51,25 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddSchemaTransformer((schema, context, _) =>
+    {
+        if (context.JsonTypeInfo.Type == typeof(ShortenUrlRequest))
+        {
+            schema.Required = new HashSet<string>(StringComparer.Ordinal) { "originalUrl" };
+            schema.Examples =
+            [
+                new JsonObject
+                {
+                    ["originalUrl"] = "https://example.com"
+                }
+            ];
+        }
+
+        return Task.CompletedTask;
+    });
+});
 builder.Services.AddUrlShortenerRateLimiting(builder.Configuration);
 
 builder.Services.AddSingleton(TimeProvider.System);
