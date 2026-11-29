@@ -14,6 +14,9 @@ public sealed class UrlShortenerService(
     TimeProvider timeProvider,
     IOptions<UrlShortenerOptions> options) : IUrlShortenerService
 {
+    private const int MaxUserAgentLength = 512;
+    private const int MaxRefererLength = 2048;
+
     public async Task<ShortenResult> ShortenAsync(ShortenUrlRequest request, CancellationToken cancellationToken = default)
     {
         var validation = urlValidator.Validate(request);
@@ -36,7 +39,10 @@ public sealed class UrlShortenerService(
         return await ShortenWithGeneratedCodeAsync(validated, now, expiresAtUtc, cancellationToken);
     }
 
-    public async Task<RedirectLookupResult> ResolveAndTrackClickAsync(string code, CancellationToken cancellationToken = default)
+    public async Task<RedirectLookupResult> ResolveAndTrackClickAsync(
+        string code,
+        ClickMetadata? clickMetadata = null,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(code))
         {
@@ -55,15 +61,28 @@ public sealed class UrlShortenerService(
 
         if (rowsAffected == 1)
         {
-            var originalUrl = await dbContext.ShortenedUrls
+            var target = await dbContext.ShortenedUrls
                 .AsNoTracking()
                 .Where(u => u.ShortCode == code)
-                .Select(u => u.OriginalUrl)
+                .Select(u => new { u.Id, u.OriginalUrl })
                 .FirstOrDefaultAsync(cancellationToken);
 
-            return originalUrl is not null
-                ? RedirectLookupResult.Found(originalUrl)
-                : RedirectLookupResult.NotFound();
+            if (target is null)
+            {
+                return RedirectLookupResult.NotFound();
+            }
+
+            dbContext.UrlClicks.Add(new UrlClick
+            {
+                ShortenedUrlId = target.Id,
+                ClickedAtUtc = now,
+                UserAgent = Truncate(clickMetadata?.UserAgent, MaxUserAgentLength),
+                Referer = Truncate(clickMetadata?.Referer, MaxRefererLength)
+            });
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            return RedirectLookupResult.Found(target.OriginalUrl);
         }
 
         var exists = await dbContext.ShortenedUrls
@@ -85,6 +104,38 @@ public sealed class UrlShortenerService(
         return await dbContext.ShortenedUrls
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.ShortCode == code, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<UrlClick>?> GetClicksAsync(
+        string code,
+        int limit = 50,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return null;
+        }
+
+        var urlId = await dbContext.ShortenedUrls
+            .AsNoTracking()
+            .Where(u => u.ShortCode == code)
+            .Select(u => (long?)u.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (!urlId.HasValue)
+        {
+            return null;
+        }
+
+        var clampedLimit = Math.Clamp(limit, 1, 200);
+
+        return await dbContext.UrlClicks
+            .AsNoTracking()
+            .Where(c => c.ShortenedUrlId == urlId.Value)
+            .OrderByDescending(c => c.ClickedAtUtc)
+            .ThenByDescending(c => c.Id)
+            .Take(clampedLimit)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<bool> DeleteAsync(string code, CancellationToken cancellationToken = default)
@@ -215,5 +266,16 @@ public sealed class UrlShortenerService(
         }
 
         return ShortenResult.CodeGenerationFailed("Failed to generate a unique short code after multiple attempts.");
+    }
+
+    private static string? Truncate(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
     }
 }

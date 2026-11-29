@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: simple-url-shortener
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: oregon
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: urlshortener-sqlite-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Database__Provider
+        value: Sqlite
+      - key: ConnectionStrings__DefaultConnection
+        value: Data Source=/data/urlshortener.db
+      - key: OpenApi__EnableInProduction
+        value: "true"
+      - key: RateLimiting__Shorten__PermitLimit
+        value: "20"
+      - key: RateLimiting__Redirect__PermitLimit
+        value: "120"
+      - key: Cleanup__Enabled
+        value: "true"
+      - key: Cleanup__IntervalMinutes
+        value: "60"
+      - key: Cleanup__GracePeriodMinutes
+        value: "60"

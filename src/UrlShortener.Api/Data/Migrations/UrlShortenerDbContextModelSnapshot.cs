@@ -61,6 +61,49 @@ namespace UrlShortener.Api.Data.Migrations
 
                     b.ToTable("ShortenedUrls", (string)null);
                 });
+
+            modelBuilder.Entity("UrlShortener.Api.Domain.UrlClick", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("ClickedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Referer")
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ShortenedUrlId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ShortenedUrlId", "ClickedAtUtc");
+
+                    b.ToTable("UrlClicks", (string)null);
+                });
+
+            modelBuilder.Entity("UrlShortener.Api.Domain.UrlClick", b =>
+                {
+                    b.HasOne("UrlShortener.Api.Domain.ShortenedUrl", "ShortenedUrl")
+                        .WithMany("Clicks")
+                        .HasForeignKey("ShortenedUrlId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ShortenedUrl");
+                });
+
+            modelBuilder.Entity("UrlShortener.Api.Domain.ShortenedUrl", b =>
+                {
+                    b.Navigation("Clicks");
+                });
 #pragma warning restore 612, 618
         }
     }

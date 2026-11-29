@@ -8,30 +8,50 @@ public sealed class UrlShortenerDbContext(DbContextOptions<UrlShortenerDbContext
 {
     public DbSet<ShortenedUrl> ShortenedUrls => Set<ShortenedUrl>();
 
+    public DbSet<UrlClick> UrlClicks => Set<UrlClick>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
-        var entity = modelBuilder.Entity<ShortenedUrl>();
+        var urlEntity = modelBuilder.Entity<ShortenedUrl>();
 
-        entity.ToTable("ShortenedUrls");
-        entity.HasKey(x => x.Id);
+        urlEntity.ToTable("ShortenedUrls");
+        urlEntity.HasKey(x => x.Id);
 
-        entity.Property(x => x.OriginalUrl)
+        urlEntity.Property(x => x.OriginalUrl)
             .IsRequired()
             .HasMaxLength(2048);
 
-        entity.Property(x => x.ShortCode)
+        urlEntity.Property(x => x.ShortCode)
             .IsRequired()
             .HasMaxLength(32);
 
-        entity.Property(x => x.ClickCount)
+        urlEntity.Property(x => x.ClickCount)
             .HasDefaultValue(0L);
 
-        entity.HasIndex(x => x.ShortCode)
+        urlEntity.HasIndex(x => x.ShortCode)
             .IsUnique();
 
-        entity.HasIndex(x => x.OriginalUrl);
+        urlEntity.HasIndex(x => x.OriginalUrl);
+
+        var clickEntity = modelBuilder.Entity<UrlClick>();
+
+        clickEntity.ToTable("UrlClicks");
+        clickEntity.HasKey(x => x.Id);
+
+        clickEntity.Property(x => x.UserAgent)
+            .HasMaxLength(512);
+
+        clickEntity.Property(x => x.Referer)
+            .HasMaxLength(2048);
+
+        clickEntity.HasIndex(x => new { x.ShortenedUrlId, x.ClickedAtUtc });
+
+        clickEntity.HasOne(x => x.ShortenedUrl)
+            .WithMany(x => x.Clicks)
+            .HasForeignKey(x => x.ShortenedUrlId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         if (Database.IsSqlite())
         {
@@ -39,9 +59,10 @@ public sealed class UrlShortenerDbContext(DbContextOptions<UrlShortenerDbContext
                 v => v.UtcTicks,
                 v => new DateTimeOffset(v, TimeSpan.Zero));
 
-            entity.Property(x => x.CreatedAtUtc).HasConversion(utcTicksConverter);
-            entity.Property(x => x.ExpiresAtUtc).HasConversion(utcTicksConverter);
-            entity.Property(x => x.LastAccessedAtUtc).HasConversion(utcTicksConverter);
+            urlEntity.Property(x => x.CreatedAtUtc).HasConversion(utcTicksConverter);
+            urlEntity.Property(x => x.ExpiresAtUtc).HasConversion(utcTicksConverter);
+            urlEntity.Property(x => x.LastAccessedAtUtc).HasConversion(utcTicksConverter);
+            clickEntity.Property(x => x.ClickedAtUtc).HasConversion(utcTicksConverter);
         }
     }
 }

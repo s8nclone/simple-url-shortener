@@ -11,7 +11,8 @@ public sealed class UrlShortenerApiFactory(
     int shortenPermitLimit = 1000,
     int shortenWindowSeconds = 60,
     int redirectPermitLimit = 1000,
-    int redirectWindowSeconds = 60) : WebApplicationFactory<Program>
+    int redirectWindowSeconds = 60,
+    int cleanupGracePeriodMinutes = 60) : WebApplicationFactory<Program>
 {
     private readonly string _databasePath = Path.Combine(
         Path.GetTempPath(),
@@ -35,6 +36,8 @@ public sealed class UrlShortenerApiFactory(
         builder.UseSetting("RateLimiting:Shorten:WindowSeconds", shortenWindowSeconds.ToString());
         builder.UseSetting("RateLimiting:Redirect:PermitLimit", redirectPermitLimit.ToString());
         builder.UseSetting("RateLimiting:Redirect:WindowSeconds", redirectWindowSeconds.ToString());
+        builder.UseSetting("Cleanup:Enabled", "false");
+        builder.UseSetting("Cleanup:GracePeriodMinutes", cleanupGracePeriodMinutes.ToString());
 
         builder.ConfigureServices(services =>
         {

@@ -20,6 +20,8 @@ public sealed class ShortenedUrl
 
     public DateTimeOffset? LastAccessedAtUtc { get; set; }
 
+    public ICollection<UrlClick> Clicks { get; set; } = [];
+
     public bool IsTimeExpired(DateTimeOffset now) =>
         ExpiresAtUtc.HasValue && ExpiresAtUtc.Value <= now;
 

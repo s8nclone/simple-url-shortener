@@ -9,6 +9,12 @@ public static class UrlShortenerEndpoints
 {
     public static IEndpointRouteBuilder MapUrlShortenerEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/health", () => Results.Ok(new { status = "healthy" }))
+            .WithName("HealthCheck")
+            .WithTags("Health")
+            .WithSummary("Health check endpoint")
+            .Produces(StatusCodes.Status200OK);
+
         var apiGroup = app.MapGroup("/api/urls")
             .WithTags("URL Shortener");
 
@@ -27,6 +33,14 @@ public static class UrlShortenerEndpoints
             .WithSummary("Retrieve metadata and click statistics for a shortened URL")
             .RequireRateLimiting(RateLimitingOptions.RedirectPolicyName)
             .Produces<UrlStatsResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        apiGroup.MapGet("/{code}/clicks", GetUrlClicksAsync)
+            .WithName("GetUrlClicks")
+            .WithSummary("Retrieve recent click event logs for a shortened URL")
+            .RequireRateLimiting(RateLimitingOptions.RedirectPolicyName)
+            .Produces<IReadOnlyList<UrlClickResponse>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
@@ -91,7 +105,11 @@ public static class UrlShortenerEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        var result = await service.ResolveAndTrackClickAsync(code, cancellationToken);
+        var metadata = new ClickMetadata(
+            UserAgent: httpContext.Request.Headers.UserAgent.ToString(),
+            Referer: httpContext.Request.Headers.Referer.ToString());
+
+        var result = await service.ResolveAndTrackClickAsync(code, metadata, cancellationToken);
 
         switch (result.Outcome)
         {
@@ -143,6 +161,28 @@ public static class UrlShortenerEndpoints
             RemainingClicks: entity.GetRemainingClicks(),
             LastAccessedAtUtc: entity.LastAccessedAtUtc,
             IsExpired: entity.IsExpired(now));
+
+        return Results.Ok(response);
+    }
+
+    private static async Task<IResult> GetUrlClicksAsync(
+        string code,
+        int? limit,
+        IUrlShortenerService service,
+        CancellationToken cancellationToken)
+    {
+        var clicks = await service.GetClicksAsync(code, limit ?? 50, cancellationToken);
+        if (clicks is null)
+        {
+            return Results.Problem(
+                title: "Short URL Not Found",
+                detail: $"No shortened URL was found for code '{code}'.",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        var response = clicks
+            .Select(c => new UrlClickResponse(c.Id, c.ClickedAtUtc, c.UserAgent, c.Referer))
+            .ToList();
 
         return Results.Ok(response);
     }

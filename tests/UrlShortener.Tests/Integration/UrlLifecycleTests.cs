@@ -13,7 +13,7 @@ public sealed class UrlLifecycleTests
         await using var factory = new UrlShortenerApiFactory();
         using var client = factory.CreateNoRedirectClient();
 
-        // 1. Create
+        // Create
         var createResponse = await client.PostAsJsonAsync(
             "/api/urls",
             new ShortenUrlRequest("https://example.com/articles/dotnet-10"));
@@ -26,13 +26,13 @@ public sealed class UrlLifecycleTests
         Assert.False(created.IsCustomAlias);
         Assert.Equal($"/api/urls/{created.ShortCode}/stats", createResponse.Headers.Location?.OriginalString);
 
-        // 2. Redirect
+        // Redirect
         var redirectResponse = await client.GetAsync($"/{created.ShortCode}");
         Assert.Equal(HttpStatusCode.Found, redirectResponse.StatusCode);
         Assert.Equal("https://example.com/articles/dotnet-10", redirectResponse.Headers.Location?.AbsoluteUri);
         Assert.True(redirectResponse.Headers.CacheControl?.NoStore);
 
-        // 3. Stats
+        // Stats
         var statsResponse = await client.GetAsync($"/api/urls/{created.ShortCode}/stats");
         Assert.Equal(HttpStatusCode.OK, statsResponse.StatusCode);
         var stats = await statsResponse.Content.ReadFromJsonAsync<UrlStatsResponse>();
@@ -42,11 +42,11 @@ public sealed class UrlLifecycleTests
         Assert.NotNull(stats.LastAccessedAtUtc);
         Assert.False(stats.IsExpired);
 
-        // 4. Delete
+        // Delete
         var deleteResponse = await client.DeleteAsync($"/api/urls/{created.ShortCode}");
         Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
 
-        // 5. Subsequent redirect & delete return 404 ProblemDetails
+        // Subsequent redirect & delete return 404 ProblemDetails
         var afterDeleteRedirect = await client.GetAsync($"/{created.ShortCode}");
         Assert.Equal(HttpStatusCode.NotFound, afterDeleteRedirect.StatusCode);
         var notFoundProblem = await afterDeleteRedirect.Content.ReadFromJsonAsync<ProblemDetails>();
