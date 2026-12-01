@@ -20,6 +20,7 @@ RUN mkdir -p /data
 
 ENV ASPNETCORE_HTTP_PORTS=8080
 ENV ASPNETCORE_ENVIRONMENT=Production
+ENV OpenApi__EnableInProduction=true
 ENV Database__Provider=Sqlite
 ENV ConnectionStrings__DefaultConnection="Data Source=/data/urlshortener.db"
 
