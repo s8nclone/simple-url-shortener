@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using UrlShortener.Api.Contracts;
 using UrlShortener.Api.Data;
@@ -87,6 +88,17 @@ using (var scope = app.Services.CreateScope())
 
     if (db.Database.IsSqlite())
     {
+        var sqliteBuilder = new SqliteConnectionStringBuilder(db.Database.GetConnectionString());
+        if (!string.IsNullOrWhiteSpace(sqliteBuilder.DataSource)
+            && !string.Equals(sqliteBuilder.DataSource, ":memory:", StringComparison.OrdinalIgnoreCase))
+        {
+            var directory = Path.GetDirectoryName(Path.GetFullPath(sqliteBuilder.DataSource));
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+        }
+
         await db.Database.MigrateAsync();
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
     }

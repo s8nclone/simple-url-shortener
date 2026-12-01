@@ -13,10 +13,10 @@ RUN dotnet publish "UrlShortener.Api.csproj" -c Release -o /app/publish /p:UseAp
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 
-# Create writable data directory for SQLite persistence
-RUN mkdir -p /data && chown -R app:app /data
-
-USER app
+# Create data directory for SQLite persistence.
+# Note: Runs as default container user (root) so Render persistent disks mounted at /data
+# and relative SQLite paths in /app remain writable at runtime.
+RUN mkdir -p /data
 
 ENV ASPNETCORE_HTTP_PORTS=8080
 ENV ASPNETCORE_ENVIRONMENT=Production

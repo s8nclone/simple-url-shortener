@@ -11,3 +11,4 @@
 *.md
 docker-compose.yml
 render.yaml
+docs/
